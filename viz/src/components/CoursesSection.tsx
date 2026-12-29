@@ -7,8 +7,17 @@ import StatusBadge from './StatusBadge';
 import { catalogCourses, type Course, type Lesson, type LessonVersion } from '../data/coursesData';
 
 // ─── markdown renderer (ported from the Next.js variant) ──────────────────────
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderMarkdown(md: string): string {
-  return md
+  return escapeHtml(md)
     .replace(/^### (.+)$/gm, '<h3>$1</h3>')
     .replace(/^## (.+)$/gm, '<h2>$1</h2>')
     .replace(/^# (.+)$/gm, '<h1>$1</h1>')

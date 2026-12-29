@@ -22,7 +22,7 @@ ENV_FILE = ROOT / ".env"
 # Every knob, grouped by the platform it wires. Order matters for the printed preflight.
 KEYS: dict[str, list[str]] = {
     "runtime": ["CR_MODE", "CR_LIVE_SCAN_MINUTES", "CR_BOT_BRANCH", "CR_REPO_REMOTE", "CR_DEMO_TOKEN",
-                "CR_TELEMETRY_TOKEN", "CR_TELEMETRY_PORT", "CR_CONSOLE_PORT", "CR_CONSOLE_TOKEN",
+                "CR_TELEMETRY_TOKEN", "CR_TELEMETRY_PORT", "CR_CONSOLE_PORT", "CR_CONSOLE_TOKEN", "CR_HOST",
                 "CR_COMMIT", "CR_STATE_DIR"],
     "apify": ["APIFY_TOKEN", "APIFY_BASE_URL", "APIFY_TIMEOUT_S", "APIFY_MAX_RETRIES"],
     "judge": ["CR_JUDGE_PROVIDER", "CR_JUDGE_BASE_URL", "CR_JUDGE_API_KEY", "CR_JUDGE_MODEL",
@@ -47,6 +47,7 @@ DEFAULTS: dict[str, str] = {
     "CR_LIVE_SCAN_MINUTES": "60",
     "CR_BOT_BRANCH": "bot/courserefresh",
     "CR_REPO_REMOTE": "origin",
+    "CR_HOST": "127.0.0.1",
     "CR_TELEMETRY_PORT": "8787",
     "CR_CONSOLE_PORT": "8080",
     "APIFY_BASE_URL": "https://api.apify.com/v2",

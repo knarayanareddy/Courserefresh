@@ -17,8 +17,10 @@ never serves an external asset, and refuses writes without `CR_CONSOLE_TOKEN` wh
 """
 from __future__ import annotations
 
+import hmac
 import importlib.util
 import json
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -88,10 +90,18 @@ class ConsoleHandler(BaseHTTPRequestHandler):
     token: str | None = None
 
     # --- helpers -------------------------------------------------------------------------------
+    MAX_BODY_BYTES = 1024 * 1024
+
     def _send(self, status: int, body: bytes, content_type: str = "application/json") -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
+                         "form-action 'self'; base-uri 'none'")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -115,7 +125,24 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         write says so at startup, which is the only thing that keeps "no token configured" from
         reading like "secured".
         """
-        return not self.token or self._supplied_token(body) == self.token
+        supplied = self._supplied_token(body)
+        return not self.token or (isinstance(supplied, str) and hmac.compare_digest(supplied, self.token))
+
+    def _read_body(self, body: dict | None = None) -> bytes | None:
+        """Read a bounded request body, or send a JSON error and return None."""
+        _ = body
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"ok": False, "error": "bad_content_length"})
+            return None
+        if length < 0:
+            self._json(400, {"ok": False, "error": "bad_content_length"})
+            return None
+        if length > self.MAX_BODY_BYTES:
+            self._json(413, {"ok": False, "error": "body_too_large"})
+            return None
+        return self.rfile.read(length) if length else b""
 
     # --- routes --------------------------------------------------------------------------------
     def do_GET(self):  # noqa: N802
@@ -171,8 +198,10 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
         if route.startswith("/lesson/"):
             lesson_id = unquote(route.split("/", 2)[2])
-            folder = ROOT / "course" / "agent-ops" / lesson_id
-            if not folder.exists():
+            base = (ROOT / "course" / "agent-ops").resolve()
+            folder = (base / lesson_id).resolve()
+            if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", lesson_id)
+                    or folder.parent != base or not folder.is_dir()):
                 self._json(404, {"ok": False, "error": "no_such_lesson"})
                 return
             versions = sorted(p.name for p in folder.glob("v*.md"))
@@ -198,9 +227,11 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         if not self._authorised():
             self._json(403, {"ok": False, "error": "bad_token"})
             return
-        length = int(self.headers.get("Content-Length") or 0)
+        raw = self._read_body()
+        if raw is None:
+            return
         try:
-            body = json.loads(self.rfile.read(length).decode() or "{}")
+            body = json.loads(raw.decode() or "{}")
         except Exception:
             body = {}
         tree = twin.Tree(ROOT / "course", OUT, mode=state()["mode"])
@@ -239,8 +270,10 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         the browser shows the updated queue rather than a JSON blob. The reason code must come from
         the closed set; a free-text reason is a note, not a code.
         """
-        length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length).decode() if length else ""
+        raw_bytes = self._read_body()
+        if raw_bytes is None:
+            return
+        raw = raw_bytes.decode(errors="replace")
         form_post = "application/x-www-form-urlencoded" in (self.headers.get("Content-Type") or "")
         if form_post:
             parsed = parse_qs(raw)
@@ -325,15 +358,20 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         return
 
 
-def serve(port: int | None = None, token: str | None = None, root: Path | None = None) -> None:
+def serve(port: int | None = None, token: str | None = None, root: Path | None = None,
+          host: str | None = None) -> None:
     cfg = Config()
     if root:
         rebase(root)
     port = port or cfg.int("CR_CONSOLE_PORT", 8080)
+    host = host or cfg.get("CR_HOST", "127.0.0.1") or "127.0.0.1"
     ConsoleHandler.token = token if token is not None else cfg.get("CR_CONSOLE_TOKEN")
-    server = ThreadingHTTPServer(("0.0.0.0", port), ConsoleHandler)
-    print(f"console serving {ROOT} · listening on 0.0.0.0:{port} · writes "
-          f"{'require a token' if ConsoleHandler.token else 'are open (set CR_CONSOLE_TOKEN to gate them)'}",
+    loopback = host in ("localhost", "::1") or host.startswith("127.")
+    if not loopback and not ConsoleHandler.token:
+        raise SystemExit("refusing to bind the console to a non-loopback address without CR_CONSOLE_TOKEN")
+    server = ThreadingHTTPServer((host, port), ConsoleHandler)
+    print(f"console serving {ROOT} · listening on {host}:{port} · writes "
+          f"{'require a token' if ConsoleHandler.token else 'are open (loopback only; set CR_CONSOLE_TOKEN to gate them)'}",
           flush=True)
     server.serve_forever()
 

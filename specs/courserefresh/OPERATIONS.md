@@ -12,7 +12,7 @@ the human does when they wake up.
 |---|---|---|---|
 | Start the loop (canvas) | n8n schedules on; `POST /scan` once to warm | scans begin on cadence | run header |
 | Start the loop (engine, unattended) | `python3 app/run_live.py --watch` | notices, decides, acts, learns, reports on `CR_LIVE_SCAN_MINUTES`; digests at 07:30 | `run_log.jsonl`, `last_cycle.json` |
-| Serve the console + intake | `python3 app/serve.py [--root DIR]` | console on `0.0.0.0:8080`, telemetry on `0.0.0.0:8787`; serves a sandbox with `--root` | console `/healthz` |
+| Serve the console + intake | `python3 app/serve.py [--root DIR]` | console on `127.0.0.1:8080`, telemetry on `127.0.0.1:8787` (set `CR_HOST=0.0.0.0` and both tokens for LAN demo); serves a sandbox with `--root` | console `/healthz` |
 | Pause everything | `python3 app/run_walking_skeleton.py --pause` (offline) or `POST /pause` (console) | freeze file set; **no writes** in the next iteration; reads continue | `freeze_active` on every subsequent receipt |
 | Resume | `--resume --token <DEMO_TOKEN>` or `POST /resume {"confirm":"RESUME"}` | writes resume | resume receipt |
 | Take the loop offline | disable the n8n schedules | nothing runs; existing artifacts stand | — |
