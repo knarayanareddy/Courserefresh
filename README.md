@@ -43,7 +43,7 @@ is its transcript, and any `app/out/evidence/<run-id>/` path there is where a lo
 python3 app/run_live.py --preflight               # what is wired, what is not, by key name only
 python3 app/run_live.py --root app/out/e8 --seed-baseline
 python3 app/run_live.py --root app/out/e8 --dry-run --once
-python3 app/serve.py --root app/out/e8            # console 0.0.0.0:8080 · telemetry 0.0.0.0:8787
+python3 app/serve.py --root app/out/e8            # console 127.0.0.1:8080 · telemetry 127.0.0.1:8787
 ```
 
 Then paste keys into `.env` (`.env.example` is the checklist) and re-run
@@ -64,6 +64,19 @@ Then paste keys into `.env` (`.env.example` is the checklist) and re-run
 | Skin | `specs/courserefresh/skin/*` | The executable policy, thresholds, closed sets, gold set |
 | Evidence | `app/**`, `app/out/**` | The loop, the receipts, the battery, the digest |
 | Review | `specs/reviews/01…04` | The panel that reviewed it; findings and their closure |
+
+## Security notes
+
+- The console and telemetry servers bind `127.0.0.1` by default. To use a phone on the same
+  network, set `CR_HOST=0.0.0.0` **and** set `CR_CONSOLE_TOKEN` and `CR_TELEMETRY_TOKEN`; the
+  servers refuse a non-loopback bind when the matching token is missing.
+- Console writes (`/pause`, `/resume`, `/canvas/decision`) use the console token when set; token
+  checks use constant-time comparison. Request bodies are size-capped and the console sends CSP,
+  no-referrer and frame-deny headers. The console page has no scripts.
+- Learner consent is checked before telemetry is stored. No secret value is printed by preflight;
+  `.env` is gitignored and only `.env.example` is committed.
+- Live vendor calls (Apify, judge, n8n, notify) need keys from `.env`; without keys the system runs
+  `sim` and labels its output as such. Never commit a filled `.env`.
 
 ## Verify it in ten minutes (no credentials needed)
 

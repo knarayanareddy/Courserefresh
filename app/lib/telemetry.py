@@ -14,6 +14,7 @@ Run (live): python3 app/lib/telemetry.py            # binds 0.0.0.0:$CR_TELEMETR
 """
 from __future__ import annotations
 
+import hmac
 import json
 import re
 import sys
@@ -206,10 +207,15 @@ class TelemetryHandler(BaseHTTPRequestHandler):
     token: str | None = None
     storage: Path = STORAGE
 
+    MAX_BODY_BYTES = 64 * 1024
+
     def _json(self, status: int, payload: dict) -> None:
         body = json.dumps(payload, sort_keys=True).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -224,12 +230,23 @@ class TelemetryHandler(BaseHTTPRequestHandler):
         if self.path != "/telemetry":
             self._json(404, {"ok": False, "error": "unknown_route"})
             return
-        if self.token and self.headers.get("X-CR-Token") != self.token:
+        supplied = self.headers.get("X-CR-Token")
+        if self.token and not (isinstance(supplied, str) and hmac.compare_digest(supplied, self.token)):
             self._json(403, {"ok": False, "reason": "bad_token"})
             return
-        length = int(self.headers.get("Content-Length") or 0)
         try:
-            payload = json.loads(self.rfile.read(length).decode() or "{}")
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"ok": False, "reason": "payload_invalid"})
+            return
+        if length < 0:
+            self._json(400, {"ok": False, "reason": "payload_invalid"})
+            return
+        if length > self.MAX_BODY_BYTES:
+            self._json(413, {"ok": False, "reason": "body_too_large"})
+            return
+        try:
+            payload = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
         except Exception:
             self._json(400, {"ok": False, "reason": "payload_invalid"})
             return
@@ -267,15 +284,19 @@ def storage_for(root: Path | None = None) -> Path:
 
 
 def serve(port: int | None = None, token: str | None = None, storage: Path | None = None,
-          root: Path | None = None) -> None:
+          root: Path | None = None, host: str | None = None) -> None:
     cfg = Config()
     if root:
         rebase(root)
     port = port or cfg.int("CR_TELEMETRY_PORT", 8787)
+    host = host or cfg.get("CR_HOST", "127.0.0.1") or "127.0.0.1"
     TelemetryHandler.token = token if token is not None else cfg.get("CR_TELEMETRY_TOKEN")
     TelemetryHandler.storage = storage or STORAGE
-    server = ThreadingHTTPServer(("0.0.0.0", port), TelemetryHandler)
-    print(f"telemetry listening on 0.0.0.0:{port} · storage {TelemetryHandler.storage} · "
+    loopback = host in ("localhost", "::1") or host.startswith("127.")
+    if not loopback and not TelemetryHandler.token:
+        raise SystemExit("refusing to bind telemetry to a non-loopback address without CR_TELEMETRY_TOKEN")
+    server = ThreadingHTTPServer((host, port), TelemetryHandler)
+    print(f"telemetry listening on {host}:{port} · storage {TelemetryHandler.storage} · "
           f"token {'required' if TelemetryHandler.token else 'not required'}", flush=True)
     server.serve_forever()
 

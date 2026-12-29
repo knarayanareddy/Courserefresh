@@ -15,14 +15,14 @@
   "dependencies": {
     "@ffmpeg-installer/linux-x64": "4.1.0",
     "@ffprobe-installer/linux-x64": "5.2.0",
-    "@remotion/cli": "4.0.540",
-    "@remotion/renderer": "4.0.540",
+    "@remotion/cli": "4.0.552",
+    "@remotion/renderer": "4.0.552",
     "@sparticuz/chromium": "153.0.0",
     "clsx": "2.1.1",
     "lucide-react": "^1.49.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "remotion": "4.0.540",
+    "remotion": "4.0.552",
     "tailwind-merge": "3.4.0"
   },
   "devDependencies": {
@@ -33,7 +33,12 @@
     "@vitejs/plugin-react": "5.1.1",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vite-plugin-singlefile": "2.3.0"
+  },
+  "overrides": {
+    "cross-spawn@7": "7.1.2",
+    "ws@8": "8.23.4",
+    "semver": ">=7.5.2"
   }
 }
